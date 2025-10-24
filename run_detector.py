@@ -31,7 +31,7 @@ def main():
     detector = CubeSizeDetector(
         cube_radius=2.0,    # 初始过滤半径
         fine_radius=1.0,    # 精确检测半径
-        height_threshold=(-0.5, 2.0)  # 高度阈值范围
+        height_threshold=(1, 2.0)  # 高度阈值范围
     )
 
     # 加载数据
