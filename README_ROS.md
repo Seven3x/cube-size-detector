@@ -24,6 +24,11 @@ roslaunch cube_detector cube_detector_fast.launch
 roslaunch cube_detector cube_detector_test.launch
 ```
 
+### 5. 使用等待触发配置启动
+```bash
+roslaunch cube_detector cube_detector_wait_for_trigger.launch
+```
+
 ## 📋 Launch文件说明
 
 ### cube_detector_default.launch
@@ -56,6 +61,15 @@ roslaunch cube_detector cube_detector_test.launch
   - 中等精度设置
 - **适用场景**: 调试和参数调优
 
+### cube_detector_wait_for_trigger.launch
+- **用途**: 等待触发信号启动
+- **特点**:
+  - 启动后等待外部触发信号
+  - 支持ROS话题触发
+  - 可设置自动触发超时
+  - 发布状态信息
+- **适用场景**: 集成到自动化系统、远程控制触发
+
 ## ⚙️ 参数配置
 
 每个launch文件都支持以下参数的覆盖：
@@ -85,6 +99,11 @@ roslaunch cube_detector cube_detector_test.launch
 - `projection_output_dir`: 投影图像保存目录
 - `verbose`: 显示详细处理信息
 - `quiet`: 安静模式
+
+### 触发控制参数
+- `wait_for_trigger`: 是否等待触发信号再开始检测
+- `trigger_topic`: 触发信号话题名称
+- `auto_trigger_timeout`: 自动触发超时时间（秒），0表示无超时
 
 ## 🔧 自定义参数
 
@@ -209,6 +228,84 @@ roslaunch cube_detector cube_detector_test.launch \
 
 roslaunch cube_detector cube_detector_test.launch \
     voxel_size:=0.05 verbose:=true
+```
+
+## 🎯 触发功能使用
+
+### 基本触发使用
+
+1. **启动等待触发的检测器**
+```bash
+roslaunch cube_detector cube_detector_wait_for_trigger.launch
+```
+
+2. **发送触发信号**
+```bash
+rostopic pub /cube_detector/trigger std_msgs/Bool "data: true" --once
+```
+
+3. **监控状态**
+```bash
+rostopic echo /cube_detector/status
+```
+
+### 高级触发配置
+
+1. **使用自定义触发话题**
+```bash
+roslaunch cube_detector cube_detector_default.launch \
+    wait_for_trigger:=true \
+    trigger_topic:=/my_system/detection_trigger
+```
+
+2. **设置自动触发超时**
+```bash
+roslaunch cube_detector cube_detector_wait_for_trigger.launch \
+    auto_trigger_timeout:=30.0  # 30秒后自动触发
+```
+
+3. **组合参数使用**
+```bash
+roslaunch cube_detector cube_detector_high_precision.launch \
+    wait_for_trigger:=true \
+    trigger_topic:=/high_precision_trigger \
+    auto_trigger_timeout:=60.0
+```
+
+### 触发状态说明
+
+检测器会发布以下状态信息到`/cube_detector/status`话题：
+- `waiting_for_trigger`: 等待触发信号
+- `triggered`: 收到触发信号
+- `auto_triggered`: 超时自动触发
+- `loading_data`: 正在加载数据
+- `processing`: 正在处理检测
+- `completed`: 检测完成
+- `failed`: 检测失败
+- `cancelled`: 用户取消
+
+### 编程示例
+
+**Python脚本触发示例：**
+```python
+#!/usr/bin/env python3
+import rospy
+from std_msgs.msg import Bool
+
+def trigger_detection():
+    rospy.init_node('trigger_sender')
+    trigger_pub = rospy.Publisher('/cube_detector/trigger', Bool, queue_size=10)
+
+    rospy.sleep(1)  # 等待发布器就绪
+
+    trigger_msg = Bool()
+    trigger_msg.data = True
+    trigger_pub.publish(trigger_msg)
+
+    print("触发信号已发送")
+
+if __name__ == '__main__':
+    trigger_detection()
 ```
 
 通过launch文件，你可以轻松地使用预设的参数配置来启动方块检测器，无需手动输入复杂的命令行参数！

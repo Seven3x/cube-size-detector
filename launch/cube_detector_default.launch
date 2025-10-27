@@ -31,6 +31,11 @@
   <arg name="verbose" default="false" doc="显示详细处理信息"/>
   <arg name="quiet" default="false" doc="只显示关键信息"/>
 
+  <!-- 触发控制参数 -->
+  <arg name="wait_for_trigger" default="false" doc="是否等待触发信号再开始检测"/>
+  <arg name="trigger_topic" default="/cube_detector/trigger" doc="触发信号话题名称"/>
+  <arg name="auto_trigger_timeout" default="0.0" doc="自动触发超时时间（秒），0表示无超时"/>
+
   <!-- 启动方块检测器 -->
   <node name="cube_detector" pkg="cube_size_detector" type="cube_detector_ros.py" output="screen">
     <!-- 文件路径参数 -->
@@ -58,6 +63,11 @@
     <param name="projection_output_dir" value="$(arg projection_output_dir)"/>
     <param name="verbose" value="$(arg verbose)"/>
     <param name="quiet" value="$(arg quiet)"/>
+
+    <!-- 触发控制参数 -->
+    <param name="wait_for_trigger" value="$(arg wait_for_trigger)"/>
+    <param name="trigger_topic" value="$(arg trigger_topic)"/>
+    <param name="auto_trigger_timeout" value="$(arg auto_trigger_timeout)"/>
   </node>
 
 </launch>
