@@ -1,0 +1,63 @@
+<?xml version="1.0"?>
+<launch>
+  <!--
+    方块尺寸检测器 - 测试配置
+    使用测试参数配置，适用于开发和调试场景
+  -->
+
+  <!-- 参数配置 -->
+  <arg name="input_path" default="data" doc="输入点云文件路径或目录"/>
+  <arg name="cube_locations" default="data/cube_location.txt" doc="方块位置文件路径"/>
+  <arg name="output_file" default="results/cube_detection_test.txt" doc="输出结果文件路径"/>
+
+  <!-- 检测参数 - 测试配置 -->
+  <arg name="cube_radius" default="2.0" doc="初始点云过滤半径（米）"/>
+  <arg name="fine_radius" default="1.0" doc="精确检测时点云过滤半径（米）"/>
+  <arg name="height_min" default="-0.3" doc="点云高度最小阈值（米）"/>
+  <arg name="height_max" default="4.5" doc="点云高度最大阈值（米）"/>
+
+  <!-- 投影参数 - 测试配置 -->
+  <arg name="projection_resolution" default="0.015" doc="点云投影分辨率（米/像素）"/>
+  <arg name="projection_padding" default="0.6" doc="投影图像边距（米）"/>
+  <arg name="median_filter_size" default="3" doc="中值滤波核大小"/>
+  <arg name="size_bias" default="2.2" doc="尺寸偏置值（米）"/>
+
+  <!-- 体素化参数 - 轻量体素化 -->
+  <arg name="voxel_size" default="0.03" doc="体素化网格大小（米）"/>
+
+  <!-- 输出控制参数 - 详细输出用于测试 -->
+  <arg name="save_projection_images" default="true" doc="保存投影图像用于分析"/>
+  <arg name="projection_output_dir" default="projection_images_test" doc="投影图像保存目录"/>
+  <arg name="verbose" default="true" doc="显示详细处理信息用于调试"/>
+  <arg name="quiet" default="false" doc="显示所有处理信息"/>
+
+  <!-- 启动方块检测器 -->
+  <node name="cube_detector_test" pkg="cube_size_detector" type="cube_detector_ros.py" output="screen">
+    <!-- 文件路径参数 -->
+    <param name="input" value="$(arg input_path)"/>
+    <param name="cube_locations" value="$(arg cube_locations)"/>
+    <param name="output_file" value="$(arg output_file)"/>
+
+    <!-- 检测参数 -->
+    <param name="cube_radius" value="$(arg cube_radius)"/>
+    <param name="fine_radius" value="$(arg fine_radius)"/>
+    <param name="height_min" value="$(arg height_min)"/>
+    <param name="height_max" value="$(arg height_max)"/>
+
+    <!-- 投影参数 -->
+    <param name="projection_resolution" value="$(arg projection_resolution)"/>
+    <param name="projection_padding" value="$(arg projection_padding)"/>
+    <param name="median_filter_size" value="$(arg median_filter_size)"/>
+    <param name="size_bias" value="$(arg size_bias)"/>
+
+    <!-- 体素化参数 -->
+    <param name="voxel_size" value="$(arg voxel_size)"/>
+
+    <!-- 输出控制参数 -->
+    <param name="save_projection_images" value="$(arg save_projection_images)"/>
+    <param name="projection_output_dir" value="$(arg projection_output_dir)"/>
+    <param name="verbose" value="$(arg verbose)"/>
+    <param name="quiet" value="$(arg quiet)"/>
+  </node>
+
+</launch>
