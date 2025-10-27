@@ -10,6 +10,7 @@ import cv2
 import argparse
 import os
 import time
+import glob
 from typing import List, Tuple, Optional, Dict
 from scipy import ndimage
 from datetime import datetime
@@ -59,7 +60,7 @@ class OptimizedCubeSizeDetector:
     def __init__(self, cube_radius=2.0, fine_radius=1.0, height_threshold=(-0.5, 2.0),
                  pixel_size=0.01, projection_padding=0.5, median_filter_size=5,
                  size_bias=2.0, verbose=False, save_projection_images=True,
-                 projection_output_dir="projection_images"):
+                 projection_output_dir="projection_images", voxel_size=0.02):
         """
         初始化方块检测器 - 优化版本
 
@@ -74,6 +75,7 @@ class OptimizedCubeSizeDetector:
             verbose: 是否显示详细信息
             save_projection_images: 是否保存投影图像
             projection_output_dir: 投影图像输出目录
+            voxel_size: 体素化网格大小（米），设置为0表示不进行体素化
         """
         self.cube_radius = cube_radius
         self.fine_radius = fine_radius
@@ -85,28 +87,140 @@ class OptimizedCubeSizeDetector:
         self.verbose = verbose
         self.save_projection_images = save_projection_images
         self.projection_output_dir = projection_output_dir
+        self.voxel_size = voxel_size
         self.pcd = None
         self.cube_points = []
         self.precise_cube_centers = []
         self.pcd_points = None  # 缓存点云数据
         self.timer = PerformanceTimer()
 
-    def load_pcd_file(self, pcd_path: str) -> bool:
+    def voxel_downsample(self, voxel_size: float = None) -> bool:
         """
-        读取PCD文件
+        体素化下采样预处理
 
         Args:
-            pcd_path: PCD文件路径
+            voxel_size: 体素大小（米），如果为None则使用self.voxel_size
+
+        Returns:
+            bool: 处理是否成功
+        """
+        if self.pcd is None:
+            print("错误：请先加载点云数据")
+            return False
+
+        if voxel_size is None:
+            voxel_size = self.voxel_size
+
+        # 如果体素大小为0或负数，则跳过体素化
+        if voxel_size <= 0:
+            if self.verbose:
+                print("跳过体素化处理")
+            return True
+
+        self.timer.start("voxel_downsample")
+
+        original_points = len(self.pcd_points)
+
+        try:
+            # 执行体素化下采样
+            self.pcd = self.pcd.voxel_down_sample(voxel_size=voxel_size)
+            self.pcd_points = np.asarray(self.pcd.points)  # 更新缓存的点云数据
+
+            processed_points = len(self.pcd_points)
+            reduction_ratio = (original_points - processed_points) / original_points * 100
+
+            if self.verbose:
+                print(f"体素化处理完成:")
+                print(f"  原始点数: {original_points}")
+                print(f"  处理后点数: {processed_points}")
+                print(f"  减少比例: {reduction_ratio:.1f}%")
+                print(f"  体素大小: {voxel_size}m")
+            else:
+                print(f"体素化处理: {original_points} -> {processed_points} 点 (减少{reduction_ratio:.1f}%)")
+
+            self.timer.end("voxel_downsample")
+            return True
+
+        except Exception as e:
+            print(f"体素化处理失败: {e}")
+            self.timer.end("voxel_downsample")
+            return False
+
+    def load_pcd_file(self, input_path: str) -> bool:
+        """
+        读取PCD文件或合并data目录下的所有PCD文件
+
+        Args:
+            input_path: PCD文件路径或data目录路径
 
         Returns:
             bool: 读取是否成功
         """
         self.timer.start("load_pcd")
         try:
-            self.pcd = o3d.io.read_point_cloud(pcd_path)
-            self.pcd_points = np.asarray(self.pcd.points)  # 缓存点云数据
-            print(f"成功读取PCD文件: {pcd_path}")
-            print(f"点云包含 {len(self.pcd_points)} 个点")
+            # 检查输入是文件还是目录
+            if os.path.isdir(input_path):
+                # 如果是目录，读取目录下所有PCD文件并合并
+                pcd_files = glob.glob(os.path.join(input_path, "*.pcd"))
+                pcd_files.extend(glob.glob(os.path.join(input_path, "*.PCD")))  # 支持大写扩展名
+
+                if not pcd_files:
+                    print(f"在目录 {input_path} 中未找到PCD文件")
+                    self.timer.end("load_pcd")
+                    return False
+
+                print(f"在目录 {input_path} 中找到 {len(pcd_files)} 个PCD文件:")
+                for i, file in enumerate(pcd_files):
+                    print(f"  {i+1}. {os.path.basename(file)}")
+
+                # 合并所有PCD文件
+                all_points = []
+                total_points = 0
+
+                for i, file_path in enumerate(pcd_files):
+                    if self.verbose:
+                        print(f"正在读取文件 {i+1}/{len(pcd_files)}: {os.path.basename(file_path)}")
+
+                    pcd = o3d.io.read_point_cloud(file_path)
+                    points = np.asarray(pcd.points)
+
+                    if len(points) > 0:
+                        all_points.append(points)
+                        total_points += len(points)
+
+                        if self.verbose:
+                            print(f"  文件包含 {len(points)} 个点")
+
+                if not all_points:
+                    print("所有PCD文件都为空或读取失败")
+                    self.timer.end("load_pcd")
+                    return False
+
+                # 合并所有点云
+                merged_points = np.vstack(all_points)
+                self.pcd = o3d.geometry.PointCloud()
+                self.pcd.points = o3d.utility.Vector3dVector(merged_points)
+                self.pcd_points = merged_points
+
+                print(f"成功合并 {len(pcd_files)} 个PCD文件")
+                print(f"合并后点云包含 {len(self.pcd_points)} 个点")
+
+            else:
+                # 如果是单个文件
+                if not os.path.exists(input_path):
+                    print(f"文件不存在: {input_path}")
+                    self.timer.end("load_pcd")
+                    return False
+
+                self.pcd = o3d.io.read_point_cloud(input_path)
+                self.pcd_points = np.asarray(self.pcd.points)  # 缓存点云数据
+                print(f"成功读取PCD文件: {input_path}")
+                print(f"点云包含 {len(self.pcd_points)} 个点")
+
+            # 执行体素化预处理
+            if not self.voxel_downsample():
+                print("警告：体素化处理失败，继续使用原始点云数据")
+
             self.timer.end("load_pcd")
             return True
         except Exception as e:
@@ -257,8 +371,12 @@ class OptimizedCubeSizeDetector:
         # 中值滤波去噪
         denoised = cv2.medianBlur(image, self.median_filter_size)
 
+        # 闭操作：先膨胀后腐蚀，连接相邻的区域
+        kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (7, 7))
+        closed = cv2.morphologyEx(denoised, cv2.MORPH_CLOSE, kernel)
+
         # 寻找轮廓
-        contours, _ = cv2.findContours(denoised, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        contours, _ = cv2.findContours(closed, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
 
         if not contours:
             self.timer.end("detect_contours")
@@ -554,7 +672,7 @@ class OptimizedCubeSizeDetector:
                             thickness = 2
 
                         # 绘制矩形
-                        cv2.drawContours(vis_image, [box], 0, color, thickness)
+                        # cv2.drawContours(vis_image, [box], 0, color, thickness)
 
                         # 在矩形中心添加编号
                         cv2.putText(vis_image, str(i+1),
@@ -637,17 +755,20 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 使用示例:
-  python cube_detector_optimized.py                    # 使用默认参数
-  python cube_detector_optimized.py --input data/test.pcd
+  python cube_detector_optimized.py                    # 读取data目录下所有PCD文件并合并
+  python cube_detector_optimized.py --input data/      # 读取data目录下所有PCD文件并合并
+  python cube_detector_optimized.py --input data/test.pcd  # 读取单个PCD文件
   python cube_detector_optimized.py --cube-radius 2.5
   python cube_detector_optimized.py --projection-resolution 0.005
+  python cube_detector_optimized.py --voxel-size 0.01   # 设置体素大小为0.01m
+  python cube_detector_optimized.py --voxel-size 0      # 禁用体素化
         """
     )
 
     # 文件路径参数
     parser.add_argument('--input', '-i',
-                       default='data/scans.pcd',
-                       help='输入点云文件路径 (默认: data/scans.pcd)')
+                       default='data',
+                       help='输入点云文件路径或包含PCD文件的目录 (默认: data)')
 
     # 立方体位置过滤参数
     parser.add_argument('--cube-locations', '-c',
@@ -664,11 +785,11 @@ def main():
 
     # 高度阈值参数
     parser.add_argument('--height-min',
-                       type=float, default=0,
+                       type=float, default=-0.2,
                        help='点云高度最小阈值（米） (默认: -0.5)')
 
     parser.add_argument('--height-max',
-                       type=float, default=2.0,
+                       type=float, default=4.0,
                        help='点云高度最大阈值（米） (默认: 2.0)')
 
     # 投影参数
@@ -689,6 +810,11 @@ def main():
     parser.add_argument('--size-bias',
                        type=float, default=2.0,
                        help='尺寸偏置值，从计算的最大尺寸中减去此值（米） (默认: 2.0)')
+
+    # 体素化参数
+    parser.add_argument('--voxel-size',
+                       type=float, default=0.02,
+                       help='体素化网格大小（米），设置为0表示不进行体素化 (默认: 0.02)')
 
     # 输出参数
     parser.add_argument('--output-file', '-o',
@@ -723,13 +849,23 @@ def main():
 
     print("=== 优化版本方块尺寸检测器 ===")
     print(f"开始时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-    print(f"输入文件: {args.input}")
+
+    # 判断输入是目录还是文件
+    if os.path.isdir(args.input):
+        print(f"输入目录: {args.input}")
+        pcd_files = glob.glob(os.path.join(args.input, "*.pcd"))
+        pcd_files.extend(glob.glob(os.path.join(args.input, "*.PCD")))
+        print(f"将合并 {len(pcd_files)} 个PCD文件")
+    else:
+        print(f"输入文件: {args.input}")
+
     print(f"位置文件: {args.cube_locations}")
     print(f"输出文件: {args.output_file}")
     print(f"初始过滤半径: {args.cube_radius}m")
     print(f"精确过滤半径: {args.fine_radius}m")
     print(f"高度阈值: {args.height_min}m ~ {args.height_max}m")
     print(f"投影分辨率: {args.projection_resolution}m/像素")
+    print(f"体素化网格大小: {args.voxel_size}m {'(禁用)' if args.voxel_size <= 0 else ''}")
     print(f"保存投影图像: {'是' if args.save_projection_images else '否'}")
     if args.save_projection_images:
         print(f"投影图像输出目录: {args.projection_output_dir}")
@@ -748,7 +884,8 @@ def main():
         size_bias=args.size_bias,
         verbose=args.verbose,
         save_projection_images=args.save_projection_images,
-        projection_output_dir=args.projection_output_dir
+        projection_output_dir=args.projection_output_dir,
+        voxel_size=args.voxel_size
     )
 
     # 加载数据
