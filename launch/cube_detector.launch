@@ -1,13 +1,13 @@
 <?xml version="1.0"?>
 <launch>
   <!--
-    方块尺寸检测器 - 高精度配置
-    使用高精度参数配置，适用于需要精确检测的场景
+    方块尺寸检测器 - 等待触发配置
+    启动后等待触发信号再开始检测，适用于集成到自动化系统中
   -->
 
-  <!-- 参数配置 -->
-  <arg name="input_path" default="data" doc="输入点云文件路径或目录"/>
-  <arg name="cube_locations" default="data/cube_location.txt" doc="方块位置文件路径"/>
+   <!-- 参数配置 -->
+  <arg name="input_path" default="$(find fast_lio)/PCD" doc="输入点云文件路径或目录"/>
+  <arg name="cube_locations" default="$(find cube_size_detector)/data/cube_location.txt" doc="方块位置文件路径"/>
   <arg name="output_file" default="results/cube_detection_high_precision.txt" doc="输出结果文件路径"/>
 
   <!-- 检测参数 - 更精确的设置 -->
@@ -31,10 +31,15 @@
   <arg name="verbose" default="true" doc="显示详细处理信息用于调试"/>
   <arg name="quiet" default="false" doc="显示所有处理信息"/>
 
+  <!-- 触发控制参数 -->
+  <arg name="wait_for_trigger" default="true" doc="是否等待触发信号再开始检测"/>
+  <arg name="trigger_topic" default="/cube_detector/trigger" doc="触发信号话题名称"/>
+  <arg name="auto_trigger_timeout" default="0.0" doc="自动触发超时时间（秒），0表示无超时"/>
+
   <!-- 启动方块检测器 -->
-  <node name="cube_detector_high_precision" pkg="cube_size_detector" type="cube_detector_ros.py" output="screen">
+  <node name="cube_detector" pkg="cube_size_detector" type="cube_detector_ros.py" output="screen">
     <!-- 文件路径参数 -->
-    <param name="input" value="$(arg input_path)"/>
+    <param name="~input" value="$(arg input_path)"/>
     <param name="cube_locations" value="$(arg cube_locations)"/>
     <param name="output_file" value="$(arg output_file)"/>
 
@@ -58,6 +63,16 @@
     <param name="projection_output_dir" value="$(arg projection_output_dir)"/>
     <param name="verbose" value="$(arg verbose)"/>
     <param name="quiet" value="$(arg quiet)"/>
+
+    <!-- 触发控制参数 -->
+    <param name="wait_for_trigger" value="$(arg wait_for_trigger)"/>
+    <param name="trigger_topic" value="$(arg trigger_topic)"/>
+    <param name="auto_trigger_timeout" value="$(arg auto_trigger_timeout)"/>
   </node>
+
+  <!-- 添加状态信息显示 -->
+  <!-- <node name="trigger_status_monitor" pkg="rostopic" type="rostopic"
+        args="echo -n /cube_detector/status" output="screen"
+        if="$(arg verbose)"/> -->
 
 </launch>

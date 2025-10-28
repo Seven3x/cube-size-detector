@@ -40,14 +40,24 @@ class RosCubeDetector:
         self.trigger_received = False
         self.detection_running = False
         self.detection_completed = False
-
+        print(rospy.get_namespace())
         if ROS_AVAILABLE:
-            rospy.init_node('cube_detector', anonymous=True)
+            # 过滤掉ROS内部参数，避免参数解析错误
+            filtered_argv = [arg for arg in sys.argv if not arg.startswith('__')]
+            rospy.init_node('cube_detector', anonymous=True, argv=filtered_argv)
             self.load_ros_params()
             self.setup_ros_subscribers()
             self.setup_ros_publishers()
         else:
             print("ROS不可用，请使用launch文件或命令行参数运行")
+
+    def _parse_bool_param(self, value):
+        """解析布尔值参数，处理字符串到布尔值的转换"""
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, str):
+            return value.lower() in ('true', '1', 'yes', 'on')
+        return bool(value)
 
     def load_ros_params(self):
         """从ROS参数服务器加载参数"""
@@ -55,38 +65,69 @@ class RosCubeDetector:
             return
 
         # 获取所有参数
-        self.params = {
+        try:
             # 文件路径参数
-            'input': rospy.get_param('~input', 'data'),
-            'cube_locations': rospy.get_param('~cube_locations', 'data/cube_location.txt'),
-            'output_file': rospy.get_param('~output_file', 'results/cube_detection_results.txt'),
+            input_param = rospy.get_param('/cube_detector/input')
+            if not input_param or input_param == '':
+                input_param = rospy.get_param('/cube_detector/input_path', 'data')
 
-            # 检测参数
-            'cube_radius': rospy.get_param('~cube_radius', 2.0),
-            'fine_radius': rospy.get_param('~fine_radius', 1.0),
-            'height_min': rospy.get_param('~height_min', -0.2),
-            'height_max': rospy.get_param('~height_max', 4.0),
+            self.params = {
+                # 文件路径参数
+                'input': input_param,
+                'cube_locations': rospy.get_param('/cube_detector/cube_locations', 'data/cube_location.txt'),
+                'output_file': rospy.get_param('/cube_detector/output_file', 'results/cube_detection_results.txt'),
 
-            # 投影参数
-            'projection_resolution': rospy.get_param('~projection_resolution', 0.01),
-            'projection_padding': rospy.get_param('~projection_padding', 0.5),
-            'median_filter_size': rospy.get_param('~median_filter_size', 3),
-            'size_bias': rospy.get_param('~size_bias', 2.0),
+                # 检测参数
+                'cube_radius': rospy.get_param('/cube_detector/cube_radius', 2.0),
+                'fine_radius': rospy.get_param('/cube_detector/fine_radius', 1.0),
+                'height_min': rospy.get_param('/cube_detector/height_min', -0.2),
+                'height_max': rospy.get_param('/cube_detector/height_max', 4.0),
 
-            # 体素化参数
-            'voxel_size': rospy.get_param('~voxel_size', 0.02),
+                # 投影参数
+                'projection_resolution': rospy.get_param('/cube_detector/projection_resolution', 0.01),
+                'projection_padding': rospy.get_param('/cube_detector/projection_padding', 0.5),
+                'median_filter_size': rospy.get_param('/cube_detector/median_filter_size', 3),
+                'size_bias': rospy.get_param('/cube_detector/size_bias', 2.0),
 
-            # 输出控制参数
-            'save_projection_images': rospy.get_param('~save_projection_images', True),
-            'projection_output_dir': rospy.get_param('~projection_output_dir', 'projection_images'),
-            'verbose': rospy.get_param('~verbose', False),
-            'quiet': rospy.get_param('~quiet', False),
+                # 体素化参数
+                'voxel_size': rospy.get_param('/cube_detector/voxel_size', 0.02),
 
-            # 触发控制参数
-            'wait_for_trigger': rospy.get_param('~wait_for_trigger', False),
-            'trigger_topic': rospy.get_param('~trigger_topic', '/cube_detector/trigger'),
-            'auto_trigger_timeout': rospy.get_param('~auto_trigger_timeout', 0.0),  # 0表示无超时
-        }
+                # 输出控制参数 - 处理布尔值转换
+                'save_projection_images': self._parse_bool_param(rospy.get_param('/cube_detector/save_projection_images', 'true')),
+                'projection_output_dir': rospy.get_param('/cube_detector/projection_output_dir', 'projection_images'),
+                'verbose': self._parse_bool_param(rospy.get_param('/cube_detector/verbose', 'false')),
+                'quiet': self._parse_bool_param(rospy.get_param('/cube_detector/quiet', 'false')),
+
+                # 触发控制参数 - 处理布尔值转换
+                'wait_for_trigger': self._parse_bool_param(rospy.get_param('/cube_detector/wait_for_trigger', 'false')),
+                'trigger_topic': rospy.get_param('/cube_detector/trigger_topic', '/cube_detector/trigger'),
+                'auto_trigger_timeout': rospy.get_param('/cube_detector/auto_trigger_timeout', 0.0),  # 0表示无超时
+            }
+        except Exception as e:
+            rospy.logwarn(f"从ROS参数服务器加载参数失败: {e}")
+            rospy.logwarn("使用默认参数...")
+            # 使用默认参数
+            self.params = {
+                'input': 'data',
+                'cube_locations': 'data/cube_location.txt',
+                'output_file': 'results/cube_detection_results.txt',
+                'cube_radius': 2.0,
+                'fine_radius': 1.0,
+                'height_min': -0.2,
+                'height_max': 4.0,
+                'projection_resolution': 0.01,
+                'projection_padding': 0.5,
+                'median_filter_size': 3,
+                'size_bias': 2.0,
+                'voxel_size': 0.02,
+                'save_projection_images': True,
+                'projection_output_dir': 'projection_images',
+                'verbose': False,
+                'quiet': False,
+                'wait_for_trigger': False,
+                'trigger_topic': '/cube_detector/trigger',
+                'auto_trigger_timeout': 0.0,
+            }
 
         print("从ROS参数服务器加载配置:")
         for key, value in self.params.items():
@@ -268,27 +309,61 @@ class RosCubeDetector:
 
 def main():
     """主函数"""
+
+    # 检查是否包含ROS内部参数
+    has_ros_params = any(arg.startswith('__') for arg in sys.argv)
+
     # 检查是否在ROS环境中
-    if ROS_AVAILABLE and 'roslaunch' in sys.argv[0]:
-        # 通过roslaunch启动
-        detector = RosCubeDetector()
-        success = detector.run_detection()
-        if success:
-            rospy.loginfo("方块检测完成")
-        else:
-            rospy.logerr("方块检测失败")
+    if ROS_AVAILABLE and (has_ros_params or 'roslaunch' in sys.argv[0] or len(sys.argv) == 1):
+        # 通过roslaunch启动或无参数直接启动
+        try:
+            detector = RosCubeDetector()
+            success = detector.run_detection()
+            if success:
+                if ROS_AVAILABLE:
+                    rospy.loginfo("方块检测完成")
+                else:
+                    print("方块检测完成")
+            else:
+                if ROS_AVAILABLE:
+                    rospy.logerr("方块检测失败")
+                else:
+                    print("方块检测失败")
+        except Exception as e:
+            print(f"ROS检测器运行失败: {e}")
+            if has_ros_params:
+                print("检测到ROS内部参数，但ROS初始化失败")
+            print("切换到原始脚本...")
+            from cube_detector_optimized import main as original_main
+            original_main()
     else:
         # 直接运行或通过命令行启动
         print("使用命令行参数模式运行...")
         print("请使用以下方式之一启动:")
-        print("1. roslaunch cube_detector [配置文件].launch")
+        print("1. roslaunch cube_size_detector [配置文件].launch")
         print("2. python cube_detector_optimized.py [参数]")
+        print("3. python cube_detector_ros.py (使用默认参数)")
 
         # 如果有命令行参数，尝试使用原始脚本
         if len(sys.argv) > 1:
             print("\n切换到原始脚本...")
+            # 过滤掉ROS内部参数
+            filtered_argv = [arg for arg in sys.argv if not arg.startswith('__')]
+            sys.argv = filtered_argv
             from cube_detector_optimized import main as original_main
             original_main()
+        else:
+            print("\n使用默认ROS参数...")
+            try:
+                detector = RosCubeDetector()
+                success = detector.run_detection()
+                if success:
+                    print("方块检测完成")
+                else:
+                    print("方块检测失败")
+            except Exception as e:
+                print(f"默认ROS检测失败: {e}")
+                print("请使用 roslaunch 或直接运行 cube_detector_optimized.py")
 
 
 if __name__ == "__main__":

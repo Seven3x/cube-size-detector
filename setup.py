@@ -16,11 +16,7 @@ setup(
         'open3d',
         'numpy',
         'opencv-python',
-        'scipy',
-        'rospy',
-        'std_msgs',
-        'sensor_msgs',
-        'geometry_msgs'
+        'scipy'
     ],
     author='Cube Detector Developer',
     author_email='developer@example.com',
@@ -33,12 +29,4 @@ setup(
         'Operating System :: OS Independent',
     ],
     python_requires='>=3.8',
-    entry_points={
-        'console_scripts': [
-            'cube_detector_node = cube_detector_ros:main',
-            'cube_detector = cube_detector_optimized:main',
-            'merge_scans = merge_scans:main',
-            'visualize_results = visualize_results:main',
-        ],
-    },
 )
